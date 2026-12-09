@@ -1054,16 +1054,19 @@ def results_callback(request):
     verified to be who they said they are.
     """
     body = request.body
+    # The body is logged before the caller is authenticated, so only log the start of it.
+    logged_body = body[:1000]
 
     try:
         body_dict = json.loads(body.decode('utf-8'))
     except ValueError:
-        log.exception(u"Invalid JSON received from Software Secure:\n\n{}\n".format(body))
-        return HttpResponseBadRequest(u"Invalid JSON. Received:\n\n{}".format(body))
+        log.exception(f"Invalid JSON received from Software Secure:\n\n{logged_body}\n")
+        # Never echo the request back: this runs before the caller is authenticated.
+        return HttpResponseBadRequest("Invalid JSON.", content_type="text/plain; charset=utf-8")
 
     if not isinstance(body_dict, dict):
-        log.error(u"Reply from Software Secure is not a dict:\n\n{}\n".format(body))
-        return HttpResponseBadRequest(u"JSON should be dict. Received:\n\n{}".format(body))
+        log.error(f"Reply from Software Secure is not a dict:\n\n{logged_body}\n")
+        return HttpResponseBadRequest("JSON should be dict.", content_type="text/plain; charset=utf-8")
 
     headers = {
         "Authorization": request.META.get("HTTP_AUTHORIZATION", ""),
@@ -1087,7 +1090,7 @@ def results_callback(request):
 
     # This is what we're doing until we can figure out why we disagree on sigs
     if access_key != settings.VERIFY_STUDENT["SOFTWARE_SECURE"]["API_ACCESS_KEY"]:
-        return HttpResponseBadRequest("Access key invalid")
+        return HttpResponseBadRequest("Access key invalid", content_type="text/plain; charset=utf-8")
 
     receipt_id = body_dict.get("EdX-ID")
     result = body_dict.get("Result")
@@ -1097,8 +1100,8 @@ def results_callback(request):
     try:
         attempt = SoftwareSecurePhotoVerification.objects.get(receipt_id=receipt_id)
     except SoftwareSecurePhotoVerification.DoesNotExist:
-        log.error(u"Software Secure posted back for receipt_id %s, but not found", receipt_id)
-        return HttpResponseBadRequest(u"edX ID {} not found".format(receipt_id))
+        log.error("Software Secure posted back for receipt_id %s, but not found", receipt_id)
+        return HttpResponseBadRequest(f"edX ID {receipt_id} not found", content_type="text/plain; charset=utf-8")
 
     user = attempt.user
     verification_status_email_vars = {
@@ -1152,7 +1155,8 @@ def results_callback(request):
     else:
         log.error(u"Software Secure returned unknown result %s", result)
         return HttpResponseBadRequest(
-            u"Result {} not understood. Known results: PASS, FAIL, SYSTEM FAIL".format(result)
+            f"Result {result} not understood. Known results: PASS, FAIL, SYSTEM FAIL",
+            content_type="text/plain; charset=utf-8",
         )
 
     return HttpResponse("OK!")
