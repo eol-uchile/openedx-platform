@@ -70,6 +70,10 @@ class DOTApplicationAdmin(ModelAdmin):
     """
     Custom Application Admin
     """
+    # Application.get_absolute_url() reverses 'oauth2_provider:detail', which is not mounted
+    # unless the management UI is enabled (see restricted_oauth2_provider_urls). Disable the
+    # admin "View on site" link so it never raises NoReverseMatch.
+    view_on_site = False
     list_display = [u'name', u'user', u'client_type', u'authorization_grant_type', u'client_id']
     list_filter = [u'client_type', u'authorization_grant_type', u'skip_authorization']
     raw_id_fields = [u'user']
