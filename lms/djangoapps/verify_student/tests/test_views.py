@@ -1421,6 +1421,7 @@ class TestSubmitPhotosForVerification(MockS3BotoMixin, TestVerificationBase):
         return json.loads(last_request.body)
 
 
+@ddt.ddt
 class TestPhotoVerificationResultsCallback(ModuleStoreTestCase, TestVerificationBase):
     """
     Tests for the results_callback view.
@@ -1458,7 +1459,7 @@ class TestPhotoVerificationResultsCallback(ModuleStoreTestCase, TestVerification
         self.assertEqual(len(mail.outbox), 1)
         email = mail.outbox[0]
         self.assertEqual(email.subject, 'Your édX Verification Has Been Denied')
-        self.assertIn('The photos you submitted for ID verification were not accepted', email.body)
+        self.assertIn('Las fotos que enviaste para verificar tu identidad no fueron aceptadas', email.body)
 
     def test_invalid_json(self):
         """
@@ -1488,6 +1489,46 @@ class TestPhotoVerificationResultsCallback(ModuleStoreTestCase, TestVerification
         )
         self.assertContains(response, 'JSON should be dict', status_code=400)
 
+    @ddt.data(
+        '<script>alert(1)</script>=',
+        '"<script>alert(1)</script>="',
+    )
+    def test_malformed_body_is_not_reflected(self, body):
+        """
+        A body that is not a JSON object is rejected without being echoed back.
+
+        This happens before the caller is authenticated, so the response must
+        not carry any of the request and must not be served as HTML.
+        """
+        response = self.client.post(
+            reverse('verify_student_results_callback'),
+            data=body,
+            content_type='text/plain',
+        )
+        assert response.status_code == 400
+        assert response['Content-Type'] == 'text/plain; charset=utf-8'
+        assert b'script' not in response.content
+
+    @ddt.data(
+        'x' * 5000,
+        '"' + 'x' * 5000 + '"',
+    )
+    def test_malformed_body_is_truncated_in_logs(self, body):
+        """
+        Only the start of a body that is not a JSON object is logged.
+        """
+        with self.assertLogs('lms.djangoapps.verify_student.views', level='ERROR') as logs:
+            response = self.client.post(
+                reverse('verify_student_results_callback'),
+                data=body,
+                content_type='text/plain',
+            )
+        assert response.status_code == 400
+        assert len(logs.records) == 1
+        message = logs.records[0].getMessage()
+        assert 'x' * 999 in message
+        assert 'x' * 1001 not in message
+
     @patch(
         'lms.djangoapps.verify_student.ssencrypt.has_valid_signature',
         mock.Mock(side_effect=mocked_has_valid_signature)
@@ -1511,6 +1552,7 @@ class TestPhotoVerificationResultsCallback(ModuleStoreTestCase, TestVerification
             HTTP_DATE='testdate'
         )
         self.assertContains(response, 'Access key invalid', status_code=400)
+        assert response['Content-Type'] == 'text/plain; charset=utf-8'
 
     @patch(
         'lms.djangoapps.verify_student.ssencrypt.has_valid_signature',
@@ -1521,7 +1563,7 @@ class TestPhotoVerificationResultsCallback(ModuleStoreTestCase, TestVerification
         Test for wrong id of Software secure verification attempt.
         """
         data = {
-            "EdX-ID": "Invalid-Id",
+            "EdX-ID": "<b>Invalid-Id</b>",
             "Result": "Testing",
             "Reason": "Testing",
             "MessageType": "Testing"
@@ -1534,7 +1576,8 @@ class TestPhotoVerificationResultsCallback(ModuleStoreTestCase, TestVerification
             HTTP_AUTHORIZATION='test BBBBBBBBBBBBBBBBBBBB:testing',
             HTTP_DATE='testdate'
         )
-        self.assertContains(response, 'edX ID Invalid-Id not found', status_code=400)
+        self.assertContains(response, 'edX ID <b>Invalid-Id</b> not found', status_code=400)
+        assert response['Content-Type'] == 'text/plain; charset=utf-8'
 
     @patch(
         'lms.djangoapps.verify_student.ssencrypt.has_valid_signature',
@@ -1677,7 +1720,7 @@ class TestPhotoVerificationResultsCallback(ModuleStoreTestCase, TestVerification
         """
         data = {
             "EdX-ID": self.receipt_id,
-            "Result": 'Unknown',
+            "Result": '<b>Unknown</b>',
             "Reason": 'Unknown reason',
             "MessageType": 'Unknown message'
         }
@@ -1689,7 +1732,8 @@ class TestPhotoVerificationResultsCallback(ModuleStoreTestCase, TestVerification
             HTTP_AUTHORIZATION='test BBBBBBBBBBBBBBBBBBBB:testing',
             HTTP_DATE='testdate'
         )
-        self.assertContains(response, 'Result Unknown not understood', status_code=400)
+        self.assertContains(response, 'Result <b>Unknown</b> not understood', status_code=400)
+        assert response['Content-Type'] == 'text/plain; charset=utf-8'
 
 
 class TestReverifyView(TestVerificationBase):
