@@ -1459,7 +1459,7 @@ class TestPhotoVerificationResultsCallback(ModuleStoreTestCase, TestVerification
         self.assertEqual(len(mail.outbox), 1)
         email = mail.outbox[0]
         self.assertEqual(email.subject, 'Your édX Verification Has Been Denied')
-        self.assertIn('The photos you submitted for ID verification were not accepted', email.body)
+        self.assertIn('Las fotos que enviaste para verificar tu identidad no fueron aceptadas', email.body)
 
     def test_invalid_json(self):
         """
