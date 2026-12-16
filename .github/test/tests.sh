@@ -8,6 +8,8 @@ mkdir -p test_root/log/ test_root/uploads/ test_root/data/
 
 # Test EOL Modifications
 DJANGO_SETTINGS_MODULE=lms.envs.test EDXAPP_TEST_MONGO_HOST=mongodb pytest --exitfirst --full-trace --verbose \
+    openedx/core/djangoapps/oauth_dispatch/tests/management_ui_urls.py \
+    openedx/core/djangoapps/oauth_dispatch/tests/test_restricted_oauth2_provider_urls.py \
     lms/djangoapps/verify_student/tests/test_views.py \
     openedx/core/djangoapps/user_authn/tests/test_utils.py \
     openedx/core/djangoapps/user_authn/views/tests/test_logout.py \
